@@ -62,22 +62,8 @@ docs/  SPEC.md  CLAUDE.md  README.md
 ## Done means
 Builds clean, tests pass (including the fault-injection tests for the subtitle swap), docs updated, acceptance criteria in `docs/ROADMAP.md` for the task met.
 
-## Progress board
+## Progress board and parallel sessions
 
-The owner's progress board reads `docs/` from the most recently pushed branch. Goals are in
-`docs/GOALS.md`, milestones in `docs/MILESTONES.md`, work in `docs/specs/NNN-<slug>.md` with tickets in
-`docs/specs/NNN-<slug>/NN-<slug>.md`, ideas in `docs/BACKLOG.md` (`- [source, YYYY-MM-DD] item`, newest
-at the top). Keep them current while you work, not only at the end:
-- Starting a spec or ticket: set `Status: in-progress` and commit. Finishing: `Status: done` and commit.
-  Statuses: `ready-for-agent` | `in-progress` | `done` | `wontfix`. Keep `Blocked by:` (`NN, NN` or `None`) current.
-- Several AI sessions may work here at once. Before starting a ticket, read its `Claimed by:` line;
-  if another session claimed it in the last few hours, pick another or ask the owner. When you set
-  `Status: in-progress`, add `Claimed by: <tool> · <PC name, or cloud> · <YYYY-MM-DD HH:MM>` under
-  `Blocked by:` and commit and push at once; remove it when done. Session log entries get a `- By:`
-  bullet in the same format.
-- New work gets a spec (and tickets if it has steps) naming its `Milestone:` and `Goals:`.
-- A milestone starts or is met: set its `- Status:` (`planned` | `active` | `done`) in the same commit.
-- Push after each of these commits.
-- At session end, add an entry at the top of `docs/SESSION_LOG.md`: `## YYYY-MM-DD: <title>`, then
-  `- By:`, `- Done:`, `- Next:`, `- Blockers:` and `- Spec status:` bullets.
-Milestone detail stays in `docs/ROADMAP.md` (its M7 Danish section is M9 here, Movies and Bazarr are M10, the owner checks are M11); tick both in the same commit.
+Shared with other AI tools in `AGENTS.md`:
+
+@AGENTS.md
