@@ -95,12 +95,13 @@ Phase 2: `subsync-cli serve`, one process per queue run, replacing D5 (D45, owne
 - [x] EN / DA chips with Find subtitles per language, Sync again and Download new; Bazarr's Danish downloads re-timed; no Match badge (D52).
 - [ ] Owner: on the test server (Jellyfin + Bazarr): a season with English and Danish subtitles, Sync again, Download new for both languages, a Danish download from Find subtitles.
 
-## M12 Usability pass (D54, owner 2026-12-17)
+## M12 Usability pass (0.8.0.0, D54-D55, owner 2026-12-17)
 - [x] Start, Check audio, Sync again and a queued Get stay where you are, with a note and Show queue (Start no longer folds to the queue, replacing D53 (2)).
 - [x] Search shows a spinner and "Searching for …" at once, with seconds after 3 s; Find subtitles counts seconds too.
 - [x] Back from a search result returns to the results (cached for 5 minutes).
 - [x] Newest folder or search wins (Esc mid-search, a folder finishing after a search was typed).
 - [x] Queue finished or check ended: the folder reloads in place, keeping scroll and focus.
 - [x] Cancel confirms when it would cancel several items or others'; an admin's button says "Cancel all" when others have items.
+- [x] A ✕ on each queue row cancels just that item (`POST /Jobs/{jobId}/Cancel`, D55).
 - [x] `tests/web/page-ux.js` checks these in mock mode.
 - [ ] Owner: on the real server, search a big library and Check audio from a search result; confirm the spinner and that nothing jumps.

@@ -116,6 +116,51 @@ public sealed class JobQueueTests : IDisposable
     }
 
     [Fact]
+    public async Task Cancelling_one_queued_entry_leaves_the_rest()
+    {
+        _queue.Enqueue(Alice, Items(3, "A"), JobSource.Manual, null, 300);
+        var running = await Take(_queue);
+        var second = _queue.Snapshot().Items.Single(i => i.Name == "A2");
+
+        Assert.Equal(CancelOneResult.Cancelled, _queue.CancelOne(second.JobId, Alice, isAdmin: false));
+
+        Assert.False(running.CancellationToken.IsCancellationRequested);
+        var items = _queue.Snapshot().Items;
+        Assert.Equal(JobItemStatus.Cancelled, items.Single(i => i.Name == "A2").Status);
+        Assert.Equal(JobItemStatus.Queued, items.Single(i => i.Name == "A3").Status);
+        Assert.Equal(JobItemStatus.Running, items.Single(i => i.Name == "A1").Status);
+        Assert.Equal(QueueState.Running, _queue.Snapshot().State);
+    }
+
+    [Fact]
+    public async Task Cancelling_one_running_entry_signals_only_its_token()
+    {
+        _queue.Enqueue(Alice, Items(2, "A"), JobSource.Manual, null, 300);
+        var running = await Take(_queue);
+
+        Assert.Equal(CancelOneResult.Cancelled, _queue.CancelOne(running.Snapshot.JobId, Alice, isAdmin: false));
+
+        Assert.True(running.CancellationToken.IsCancellationRequested);
+        Assert.Equal(QueueState.Stopping, _queue.Snapshot().State);
+        Assert.Equal(JobItemStatus.Queued, _queue.Snapshot().Items.Single(i => i.Name == "A2").Status);
+    }
+
+    [Fact]
+    public void Users_cannot_cancel_someone_elses_entry_but_admins_can()
+    {
+        _queue.Enqueue(Bob, Items(1, "B"), JobSource.Manual, null, 300);
+        var bobs = _queue.Snapshot().Items.Single().JobId;
+
+        Assert.Equal(CancelOneResult.NotFound, _queue.CancelOne(bobs, Alice, isAdmin: false));
+        Assert.Equal(JobItemStatus.Queued, _queue.Snapshot().Items.Single().Status);
+        Assert.Equal(CancelOneResult.NotFound, _queue.CancelOne(Guid.NewGuid(), Alice, isAdmin: true));
+
+        Assert.Equal(CancelOneResult.Cancelled, _queue.CancelOne(bobs, Alice, isAdmin: true));
+        Assert.Equal(JobItemStatus.Cancelled, _queue.Snapshot().Items.Single().Status);
+        Assert.Equal(CancelOneResult.Finished, _queue.CancelOne(bobs, Bob, isAdmin: false));
+    }
+
+    [Fact]
     public async Task Cancelled_entries_are_skipped_by_the_consumer()
     {
         _queue.Enqueue(Alice, Items(1, "A"), JobSource.Manual, null, 300);

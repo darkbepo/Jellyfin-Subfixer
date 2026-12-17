@@ -97,7 +97,7 @@ const crumbs = pg => pg.textContent('#crumbs');
 
         // Start keeps the place too (D54, owner 2026-12-17).
         await pg.click('#toast-close');
-        await pg.click('#list .row input[type=checkbox]:not(:disabled) >> nth=0');
+        for (let n = 0; n < 3; n++) { await pg.click('#list .row input[type=checkbox]:not(:disabled):not(:checked) >> nth=0'); }
         await pg.waitForFunction(() => !document.getElementById('start').disabled);
         await pg.click('#start');
         await pg.waitForTimeout(1500);
@@ -106,6 +106,15 @@ const crumbs = pg => pg.textContent('#crumbs');
         check(/added to the queue/.test(await pg.textContent('#toast-text')), 'Start says what was added');
         check(!(await pg.$eval('#toast-queue', e => e.hidden)), 'Start offers Show queue');
         check(await pg.$$eval('#list input[type=checkbox]:checked', b => b.length) === 0, 'Start clears the selection');
+
+        // One item's Cancel (D55): only that row ends, the rest stay queued.
+        await pg.waitForFunction(() => document.querySelectorAll('#queue-list .row-cancel').length >= 2);
+        const queuedMine = await pg.$$eval('#queue-list .row', r => r.filter(x => /Yours/.test(x.innerText) && /Queued/.test(x.innerText)).length);
+        await pg.click('#queue-list .row:has-text("Yours"):has-text("Queued") .row-cancel');
+        await pg.waitForTimeout(800);
+        const after = await pg.$$eval('#queue-list .row', r => r.map(x => x.innerText.replace(/\n/g, ' | ')));
+        check(after.filter(x => /Yours/.test(x) && /Cancelled/.test(x)).length === 1, 'a row\'s ✕ cancels that item');
+        check(after.filter(x => /Yours/.test(x) && /Queued|Syncing/.test(x)).length >= queuedMine - 1, 'the other items stay in the queue');
 
         check(!errors.length, 'no script errors (' + errors.join('; ') + ')');
         console.log('All page checks passed.');

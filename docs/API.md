@@ -76,6 +76,9 @@ Browse and Search rows of untagged items carry `audioCheck { "language", "probab
 ## POST /Jobs/Cancel
 Cancels the caller's own running and queued items; an administrator cancels all items. Returns the new Status. The running episode's subtitle is restored from its backup before it is marked `cancelled` (`state` is `stopping` meanwhile; `JOB-FLOW.md`). With SubSync 1.3.0 a cancel ends the queue's SubSync process; another user's item that was in it goes back to the head of the queue and runs again (D45).
 
+## POST /Jobs/{jobId}/Cancel
+Cancels one queue entry (D55), by the `jobId` from Status: the caller's own, or anyone's for an administrator. A queued entry ends `cancelled` at once; a running one is stopped exactly like `POST /Jobs/Cancel` stops it (subtitle restored, `state` is `stopping` meanwhile), and with SubSync 1.3.0 any other entry that was already sent to the same SubSync goes back to the queue untried and runs again. Returns the new Status (also when the entry had already finished, which changes nothing). `404 not_found` when there is no such entry or the caller may not cancel it (another user's, for a non-admin; their entries are not revealed).
+
 ## POST /Jobs/Clear
 Removes the caller's finished items from the list (an administrator clears all). Returns the new Status.
 

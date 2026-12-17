@@ -136,6 +136,19 @@ public sealed record EnqueueResult(SelectionError? Error, int Queued, int Alread
 /// <param name="CancellationToken">Cancelled when someone cancels this entry.</param>
 public sealed record RunningJob(JobItemSnapshot Snapshot, CancellationToken CancellationToken);
 
+/// <summary>Outcome of cancelling one queue entry (D55).</summary>
+public enum CancelOneResult
+{
+    /// <summary>Cancelled, or asked to stop if it was running.</summary>
+    Cancelled,
+
+    /// <summary>It had already finished; nothing changed.</summary>
+    Finished,
+
+    /// <summary>No such entry, or the caller may not cancel it.</summary>
+    NotFound,
+}
+
 /// <summary>
 /// The one global queue (SPEC.md hard rule 5, D19). In memory: dropped on restart (D11). One consumer takes entries
 /// in order; everything else only reads immutable snapshots. Finished entries stay visible for
@@ -454,22 +467,37 @@ public sealed class JobQueue : IDisposable
             foreach (var entry in _entries.Where(e => e.IsPending && (isAdmin || e.UserId == userId)))
             {
                 count++;
-                if (entry.Status == JobItemStatus.Queued)
-                {
-                    entry.Status = JobItemStatus.Cancelled;
-                    entry.Message = "Cancelled.";
-                    entry.FinishedUtc = Now();
-                }
-                else
-                {
-                    // The runner restores the subtitle and completes the entry.
-                    entry.CancelRequested = true;
-                    entry.Cancel?.Cancel();
-                }
+                CancelEntry(entry);
             }
 
             Publish();
             return count;
+        }
+    }
+
+    /// <summary>Cancels one entry (D55): the caller's own, or anyone's for an admin.</summary>
+    /// <param name="jobId">Entry.</param>
+    /// <param name="userId">Caller.</param>
+    /// <param name="isAdmin">Admins cancel anyone's entry.</param>
+    /// <returns>What happened.</returns>
+    public CancelOneResult CancelOne(Guid jobId, Guid userId, bool isAdmin)
+    {
+        lock (_lock)
+        {
+            var entry = _entries.FirstOrDefault(e => e.JobId == jobId);
+            if (entry is null || !(isAdmin || entry.UserId == userId))
+            {
+                return CancelOneResult.NotFound;
+            }
+
+            if (!entry.IsPending)
+            {
+                return CancelOneResult.Finished;
+            }
+
+            CancelEntry(entry);
+            Publish();
+            return CancelOneResult.Cancelled;
         }
     }
 
@@ -525,6 +553,23 @@ public sealed class JobQueue : IDisposable
     }
 
     private DateTime Now() => _time.GetUtcNow().UtcDateTime;
+
+    // Under _lock. A queued entry ends at once; a running one is asked to stop, and the runner restores the subtitle
+    // and completes it (with serve, another entry sent ahead goes back to the queue untried, D45).
+    private void CancelEntry(Entry entry)
+    {
+        if (entry.Status == JobItemStatus.Queued)
+        {
+            entry.Status = JobItemStatus.Cancelled;
+            entry.Message = "Cancelled.";
+            entry.FinishedUtc = Now();
+        }
+        else
+        {
+            entry.CancelRequested = true;
+            entry.Cancel?.Cancel();
+        }
+    }
 
     private void Prune()
     {

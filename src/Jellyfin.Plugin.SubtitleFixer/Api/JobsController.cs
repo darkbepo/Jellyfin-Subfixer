@@ -344,6 +344,26 @@ public sealed class JobsController : ControllerBase
         return Status();
     }
 
+    /// <summary>Cancels one entry (D55): the caller's own, or anyone's for an admin. One that already finished is left as it is.</summary>
+    /// <param name="jobId">Queue entry id (<c>jobId</c> in Status).</param>
+    /// <returns>Status after cancelling, or 404 when there is no such entry the caller may cancel.</returns>
+    [HttpPost("Jobs/{jobId}/Cancel")]
+    [Produces(MediaTypeNames.Application.Json)]
+    public IActionResult CancelOne([FromRoute] Guid jobId)
+    {
+        if (Deny(out var caller) is { } denied)
+        {
+            return denied;
+        }
+
+        if (_queue.CancelOne(jobId, caller.User.Id, caller.IsAdmin) == CancelOneResult.NotFound)
+        {
+            return ApiResults.Error(StatusCodes.Status404NotFound, "not_found", "That queue item was not found, or it isn't yours to cancel.");
+        }
+
+        return Status();
+    }
+
     /// <summary>Removes the caller's finished entries from the list; an admin clears all.</summary>
     /// <returns>Status after clearing.</returns>
     [HttpPost("Jobs/Clear")]

@@ -411,6 +411,14 @@
             });
             return ok(status());
         }
+        var one = /^Jobs\/([^/]+)\/Cancel$/.exec(p);
+        if (one && method === 'POST') {  // D55: one entry, the viewer's own or any for an admin
+            var target1 = queue.filter(function (j) { return j.jobId === one[1] && (isAdmin || j.userId === ME); })[0];
+            if (!target1) { return err('not_found', 404, 'That queue item was not found, or it isn’t yours to cancel.'); }
+            if (target1.status === 'queued') { target1.status = 'cancelled'; target1.message = 'Cancelled.'; target1.finishedUtc = new Date().toISOString(); }
+            if (target1.status === 'running') { target1.cancelRequested = true; }
+            return ok(status());
+        }
         if (p === 'Jobs/Clear') {
             queue = queue.filter(function (j) { return j.status === 'queued' || j.status === 'running' || !(isAdmin || j.userId === ME); });
             return ok(status());

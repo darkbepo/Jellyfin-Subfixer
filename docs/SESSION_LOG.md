@@ -3,8 +3,9 @@
 ## 2026-12-17: Usability pass on the page (D54)
 - By: Claude Code · cloud · 2026-12-17
 - Done: Used the page in mock mode as several kinds of user (spec 014). Check audio, Sync again and Get no longer move the explorer; search shows a spinner and "Searching for …" at once; Back returns to a search (cached); newest navigation wins; refresh in place after the queue or a check ends; Cancel confirms and the admin label is right. Added tests/web/page-ux.js. UI.md, TESTING.md, DECISIONS D54, ROADMAP/MILESTONES M12.
-- Next: owner checks M12 on the real server; decide the backlog items (per-item cancel, scoped search). Start now keeps the place too (owner's pick).
-- Blockers: dotnet isn't installed in the cloud session, so `dotnet build`/`dotnet test` weren't run (web files only changed; WebTests check embedding and no external loads).
+- Done (later): Start keeps the place too (owner's pick); a ✕ per queue row cancels one item (D55); released 0.8.0.0.
+- Next: owner checks M12 on the real server; decide the backlog items (scoped search, phone header).
+- Blockers: None. (.NET 10 and PowerShell were installed in the cloud session; build, 586 tests and the page checks pass.)
 - Spec status: 12 of 14 specs done.
 
 ## 2026-12-04: Plans moved into docs/ for the progress board

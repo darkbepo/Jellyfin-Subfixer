@@ -79,7 +79,7 @@ Polls `/Status` every 1 s while running and every 5 s when idle and the tab is v
 - the totals;
 - the list of queued items, with the viewer's own items marked "yours".
 
-Episodes from libraries the viewer can't access are shown as "Episode in another library". The viewer's own items carry a "Yours" badge. Cancel only cancels the viewer's own items, except for admins, who can cancel everything (see `API.md`).
+Episodes from libraries the viewer can't access are shown as "Episode in another library". The viewer's own items carry a "Yours" badge. Cancel only cancels the viewer's own items, except for admins, who can cancel everything (see `API.md`). **Each queued or running row has its own ✕** (D55) on the viewer's own items, and on everyone's for an admin: it takes a queued item out, or stops the running one (its subtitle stays as it was); the rest of the queue carries on. An admin's ✕ on someone else's item asks first. At phone width the ✕ stays beside the name.
 
 When finished: coloured chips instead of a sentence, a green "✓ 12 done", amber "1 to check", red "1 failed", grey for cancelled and skipped; counts of 0 are left out. The list shows the finished items with their reasons. Finished items leave the list by themselves one minute after they end (D44); "Clear finished" removes them sooner. Failed and check items are in the Failed syncs panel by then.
 

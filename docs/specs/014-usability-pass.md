@@ -22,4 +22,6 @@ items are in `docs/ROADMAP.md` M12 and D54; the ones that need the owner's call 
   with no confirmation. Fixed (D54 (6)).
 - **Season-by-season fixer** (Start on season 1, then season 2): Start sent them to the top every time. The owner
   chose to keep the place on Start too (D54 (1)).
+- **Changed their mind about one film** (owner, 2026-12-17): Cancel took every item they had queued. Each row now has
+  its own ✕ (D55).
 - **Phone user**: the footer plus a note take a large share of the screen; the note now goes after 12 s. See backlog.

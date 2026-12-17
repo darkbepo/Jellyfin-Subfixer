@@ -1484,6 +1484,19 @@
             var label = { running: isCheck ? 'Checking…' : 'Syncing…', queued: 'Queued', done: isCheck ? 'Checked' : 'Done', check: 'Check', failed: 'Failed', cancelled: 'Cancelled', skipped: 'Skipped' }[i.status];
             badges.appendChild(badge(i.status, label, i.message));
             li.appendChild(badges);
+            // One item's Cancel (D55): your own, or anyone's for an admin. A running one stops and keeps its subtitle.
+            if ((i.status === 'queued' || i.status === 'running') && (i.mine || (me && me.isAdmin))) {
+                var stop = el('button', 'row-cancel iconbtn');
+                stop.type = 'button';
+                var what = i.status === 'running' ? 'Stop ' : 'Remove ';
+                stop.title = (i.status === 'running' ? 'Stop this one; its subtitle stays as it was' : 'Take this one out of the queue') + (i.mine ? '' : ' (someone else’s)');
+                stop.setAttribute('aria-label', what + i.name + ' from the queue');
+                var si = icon('close');
+                si.setAttribute('class', 'icon');
+                stop.appendChild(si);
+                stop.addEventListener('click', function () { cancelOne(i, stop); });
+                li.appendChild(stop);
+            }
             list.appendChild(li);
         });
         // After Get: bring the queue into view and highlight the downloaded item, so its re-timing can be followed.
@@ -1536,6 +1549,16 @@
         var inUse = new Set();
         selected.forEach(function (v) { inUse.add(v.seasonId); });  // keep what the current selection was built from
         seasonEligible.forEach(function (_, id) { if (!inUse.has(id)) { seasonEligible.delete(id); } });
+    }
+
+    function cancelOne(job, button) {
+        if (!job.mine && !window.confirm('Cancel ' + job.name + '? It was added by someone else.')) { return; }
+        button.disabled = true;
+        api('POST', 'Jobs/' + encodeURIComponent(job.jobId) + '/Cancel').then(renderQueue, function (err) {
+            button.disabled = false;
+            if (err.status === 404) { pollNow(); return; }  // finished or gone meanwhile: the next poll shows it
+            failed(err);
+        });
     }
 
     function rerenderRows() {

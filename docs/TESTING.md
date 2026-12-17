@@ -36,7 +36,7 @@ Error codes in `API.md`; permissions (`AdminOnly`, `AllAuthenticated`); users ca
 ## UI tests
 Run in mock mode: selection model, series lock (dimmed and disabled, unlocks when empty), season checkbox states, preview-driven Start, progress and summary rendering, phone width.
 
-`tests/web/page-ux.js` (Node and Playwright with Chromium; not part of `dotnet test`) serves the page itself and checks in mock mode with slow responses (D54): search shows "Searching…" and a spinner at once, Esc mid-search returns to the folder, a search typed while a folder loads wins, Back from a result shows the search again within 200 ms, Check audio keeps the library, letter and open Libraries panel and offers Show queue, and Start does the same (and clears the selection). Run it with `node tests/web/page-ux.js` (if Playwright is installed globally, set `NODE_PATH` to `npm root -g`).
+`tests/web/page-ux.js` (Node and Playwright with Chromium; not part of `dotnet test`) serves the page itself and checks in mock mode with slow responses (D54): search shows "Searching…" and a spinner at once, Esc mid-search returns to the folder, a search typed while a folder loads wins, Back from a result shows the search again within 200 ms, Check audio keeps the library, letter and open Libraries panel and offers Show queue, Start does the same (and clears the selection), and a queue row's ✕ cancels only that item. Run it with `node tests/web/page-ux.js` (if Playwright is installed globally, set `NODE_PATH` to `npm root -g`).
 
 ## Manual checklist (real Jellyfin 12 server)
 - [ ] Menu item appears for admin and non-admin (per `AllowedUsers`), absent when plugin disabled.

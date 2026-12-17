@@ -673,6 +673,48 @@ public sealed class ServeQueueTests : IDisposable
         Assert.Null(_queue.Snapshot().StopReason);
     }
 
+    [Theory]
+    [InlineData(1)] // the item SubSync is listening to
+    [InlineData(2)] // the item sent ahead, waiting inside SubSync
+    public async Task Cancelling_one_item_with_two_in_flight_cancels_only_that_item(int cancelled)
+    {
+        // D55: Cancel on one queue row. Both items are the same user's, so only the item cancels it.
+        Enqueue(3);
+        var bothInFlight = new TaskCompletionSource();
+        Behavior = async (s, r) =>
+        {
+            if (_serve.Started.Count == 1)
+            {
+                s.Stage(r, "listening", 10);
+                await s.WaitForRequests(2);
+                bothInFlight.TrySetResult();
+                await s.Hang();
+            }
+
+            await FakeServe.Normal(s, r);
+        };
+
+        var run = RunAsync();
+        await bothInFlight.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await Task.Delay(30);
+        Assert.Equal(CancelOneResult.Cancelled, _queue.CancelOne(Item(cancelled).JobId, Alice, isAdmin: false));
+        await run.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(JobItemStatus.Cancelled, Item(cancelled).Status);
+        AssertIntact(cancelled);
+        Assert.False(_state.Records.ContainsKey(_items[cancelled - 1].ItemId), "a cancel records nothing");
+        for (var n = 1; n <= 3; n++)
+        {
+            if (n != cancelled)
+            {
+                AssertSynced(n);
+            }
+        }
+
+        Assert.Empty(_state.InFlight);
+        Assert.Null(_queue.Snapshot().StopReason);
+    }
+
     [Fact]
     public async Task Cancelling_everything_with_two_in_flight_restores_both()
     {

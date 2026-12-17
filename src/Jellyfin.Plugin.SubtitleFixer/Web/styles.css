@@ -263,6 +263,9 @@ button:disabled { opacity: 0.45; cursor: default; }
 .hint-inline.error { color: var(--bad); }
 .row .retry { min-height: 32px; padding: 4px 12px; white-space: nowrap; }
 .row .retry .icon { width: 16px; height: 16px; }
+.row .row-cancel { flex: none; min-height: 32px; width: 32px; }
+.row .row-cancel:hover:not(:disabled) { color: var(--bad); border-color: transparent; }
+.row .row-cancel .icon { width: 16px; height: 16px; }
 .queue .actions { margin-top: 12px; }
 
 /* ---------- footer ---------- */
@@ -404,7 +407,8 @@ body.has-toast { padding-bottom: 150px; }
     .row .main { flex-basis: calc(100% - 80px); }
     .row .badges { flex-basis: 100%; justify-content: flex-start; padding-left: 64px; }
     .rows.compact .row .main { flex-basis: 100%; }
-    .rows.compact .row .badges { padding-left: 0; }
+    .rows.compact .row .badges { padding-left: 0; order: 2; }
+    .rows.compact .row:has(.row-cancel) .main { flex-basis: calc(100% - 48px); }  /* the ✕ stays beside the name (D55) */
     .rows.cards { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 14px 10px; padding: 12px; }
     .rows.cards > .row.card { padding: 0; }
     .row.card .badges { flex-basis: auto; padding-left: 0; }
