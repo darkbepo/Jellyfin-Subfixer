@@ -12,6 +12,8 @@
   the owner's own (D39).
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File build\release.ps1 -Changelog "First release."
+.EXAMPLE
+  pwsh build/release.ps1 -Changelog "First release."   # Linux or macOS, with PowerShell 7, git, gh and .NET 10
 #>
 param(
     [Parameter(Mandatory)] [string]$Changelog,
@@ -25,7 +27,7 @@ try {
     # Native git writes progress to stderr; under "Stop" Windows PowerShell 5.1 would turn that into an error.
     function Invoke-Git {
         $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-        try { $out = & git.exe @args 2>$null } finally { $ErrorActionPreference = $old }
+        try { $out = & git @args 2>$null } finally { $ErrorActionPreference = $old }
         if ($LASTEXITCODE -ne 0) { throw "git $args failed" }
         $out
     }
