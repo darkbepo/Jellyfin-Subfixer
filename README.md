@@ -82,11 +82,11 @@ Only `<video>.en.srt`, `<video>.eng.srt`, `<video>.en.hi.srt` or `<video>.eng.hi
 - **Logs:** the Jellyfin log (one line per finished item), and the SubSync `logs` folder (`cli.log`, `worker.log`).
 
 ## Releasing (maintainers)
-Raise `<Version>` in `Directory.Build.props`, push to `main`, then run:
-```
-powershell -ExecutionPolicy Bypass -File build\release.ps1 -Changelog "What changed."
-```
-The script checks the tree is clean and pushed, runs the tests, builds the zip, and writes `manifest.json`, which keeps every earlier version. It then tags the release and publishes it with `gh`, under your own account. `-DryRun` does everything except the tag and the release.
+Raise `<Version>` in `Directory.Build.props` and push to `main`. Then, on GitHub, open **Actions > Release > Run workflow**, keep the branch on `main`, type the changelog and press **Run workflow**. Tick **Dry run** to build, test and package without releasing.
+
+The workflow runs `build/release.ps1` on Windows: it checks the tree is clean and pushed, runs the tests, builds the zip, and writes `manifest.json`, which keeps every earlier version. It then tags the release and publishes it (as github-actions). The zip and manifest are also kept as the run's artifact.
+
+The same script still works from your own machine, under your own `gh` account: `powershell -ExecutionPolicy Bypass -File build\release.ps1 -Changelog "What changed."` on Windows, or `pwsh build/release.ps1 -Changelog "..."` on Linux. `-DryRun` does everything except the tag and the release.
 
 ## License
 Free and open source under the [GNU General Public License v3.0](LICENSE), like Jellyfin's official plugin template and most Jellyfin plugins. SubSync is a separate project under the MIT license and is not included.

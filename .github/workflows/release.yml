@@ -1,0 +1,62 @@
+name: Release
+
+# Run from the Actions tab: "Release" > "Run workflow" on main, with the changelog (D56). Releases the version in
+# Directory.Build.props with build/release.ps1, the same script the owner can run locally: checks, build, every
+# test, the zip and its .md5, manifest.json with every earlier version, then the v<version> tag and the GitHub
+# release. Raise <Version> in Directory.Build.props first; a version that's already tagged is refused.
+
+on:
+  workflow_dispatch:
+    inputs:
+      changelog:
+        description: 'What changed (shown in Jellyfin''s plugin catalog and on the release)'
+        required: true
+        type: string
+      dry_run:
+        description: 'Dry run: build, test and package, but tag and release nothing'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write  # push the tag and create the release
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    # The plugin is Windows only (SubSync is), so build and test there, like build.yml.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Through the environment, never pasted into the script: the changelog is free text.
+          CHANGELOG: ${{ inputs.changelog }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if ($env:DRY_RUN -eq 'true') {
+            ./build/release.ps1 -Changelog $env:CHANGELOG -DryRun
+          } else {
+            ./build/release.ps1 -Changelog $env:CHANGELOG
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-files
+          path: |
+            artifacts/*.zip*
+            artifacts/release/manifest.json
+          if-no-files-found: ignore
