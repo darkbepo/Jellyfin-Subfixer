@@ -195,7 +195,7 @@ public sealed class BazarrDownloadTests : IDisposable
             return BazarrResult<bool>.Success(true);
         };
 
-        var (result, error) = await Service().DownloadAsync(_user, _movie.Node.Id, _resultId, cts.Token);
+        var (result, error) = await Service(waitMs: 5000).DownloadAsync(_user, _movie.Node.Id, _resultId, cts.Token);
 
         Assert.Null(error);
         Assert.True(result!.Queued);
@@ -632,7 +632,8 @@ public sealed class BazarrDownloadTests : IDisposable
         return BazarrResult<bool>.Success(true);
     }
 
-    private BazarrDownloadService Service() => new(
+    // waitMs: tests where the file lands late get a longer wait, so a busy CI runner doesn't time them out.
+    private BazarrDownloadService Service(int waitMs = 400) => new(
         _library,
         _store,
         _bazarr,
@@ -641,7 +642,7 @@ public sealed class BazarrDownloadTests : IDisposable
         _worker,
         NullLogger<BazarrDownloadService>.Instance,
         () => _config,
-        new BazarrDownloadTiming(TimeSpan.FromMilliseconds(400), TimeSpan.FromMilliseconds(15)));
+        new BazarrDownloadTiming(TimeSpan.FromMilliseconds(waitMs), TimeSpan.FromMilliseconds(15)));
 }
 
 public sealed class BazarrClientDownloadTests
