@@ -95,14 +95,17 @@ const crumbs = pg => pg.textContent('#crumbs');
         check((await rows(pg)).some(r => /Lantern Street.*Check queued|Lantern Street.*Checking/.test(r)), 'the row says the check is queued');
         check(/Show queue/.test(await pg.textContent('#toast')), 'a note offers Show queue');
 
-        // Start still folds to the queue (D53).
+        // Start keeps the place too (D54, owner 2026-12-17).
         await pg.click('#toast-close');
         await pg.click('#list .row input[type=checkbox]:not(:disabled) >> nth=0');
         await pg.waitForFunction(() => !document.getElementById('start').disabled);
         await pg.click('#start');
         await pg.waitForTimeout(1500);
-        check(await pg.$eval('#libraries-toggle', e => e.getAttribute('aria-expanded')) === 'false', 'Start folds Libraries and shows the queue');
+        check((await crumbs(pg)).includes('Movies'), 'Start keeps the library on screen');
+        check(await pg.$eval('#libraries-toggle', e => e.getAttribute('aria-expanded')) === 'true', 'Start leaves Libraries open');
         check(/added to the queue/.test(await pg.textContent('#toast-text')), 'Start says what was added');
+        check(!(await pg.$eval('#toast-queue', e => e.hidden)), 'Start offers Show queue');
+        check(await pg.$$eval('#list input[type=checkbox]:checked', b => b.length) === 0, 'Start clears the selection');
 
         check(!errors.length, 'no script errors (' + errors.join('; ') + ')');
         console.log('All page checks passed.');

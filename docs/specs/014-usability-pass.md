@@ -20,4 +20,6 @@ items are in `docs/ROADMAP.md` M12 and D54; the ones that need the owner's call 
   the series they were working through. Fixed (D54 (1), (2)).
 - **Admin sharing the server** (Cancel): "Cancel mine" cancelled everyone's items when the admin had their own queued,
   with no confirmation. Fixed (D54 (6)).
+- **Season-by-season fixer** (Start on season 1, then season 2): Start sent them to the top every time. The owner
+  chose to keep the place on Start too (D54 (1)).
 - **Phone user**: the footer plus a note take a large share of the screen; the note now goes after 12 s. See backlog.

@@ -1304,30 +1304,20 @@
         start.textContent = p.eligible ? 'Start (' + p.eligible + ')' : 'Start';
     }
 
-    // Anything that adds to the queue (Start, Get, Check audio) ends here (owner, 2026-11-12): back to the top of the
-    // explorer, Libraries folded, the Queue open and in view, with the item highlighted when one is given.
-    function foldToQueue(message, itemId) {
-        notify(message, itemId, true);
-        browse(null);
-        setPanel('libraries', false);
-        setPanel('queue', true);
-        return pollNow().then(function () { showQueue(itemId); });
-    }
-
-    // A one-item action (Check audio, Sync again, Get) leaves the explorer where it is (D54, owner 2026-12-17: going
-    // back to the top meant searching again). A note above the footer says what was added, with Show queue.
+    // Anything that adds to the queue (Start, Check audio, Sync again, Get) leaves the explorer where it is (D54, owner
+    // 2026-12-17: going back to the top meant searching or browsing again). A note above the footer says what was
+    // added, with Show queue.
     var toastTimer = null;
-    function notify(message, itemId, inQueue) {
+    function notify(message, itemId) {
         if (itemId) { spotlight = itemId; }
         var t = $('toast');
         $('toast-text').textContent = message || '';
-        $('toast-queue').hidden = !!inQueue;
         $('toast-queue').onclick = function () { hideToast(); showQueue(itemId); };
         t.hidden = !message;
         document.body.classList.toggle('has-toast', !!message);
         clearTimeout(toastTimer);
         toastTimer = setTimeout(function () { if (!t.matches(':hover') && !t.contains(document.activeElement)) { hideToast(); } }, 12000);
-        if (!inQueue) { pollNow(); }
+        pollNow();
     }
     function hideToast() { clearTimeout(toastTimer); $('toast').hidden = true; document.body.classList.remove('has-toast'); }
 
@@ -1348,7 +1338,7 @@
             selected.clear();
             selectionChanged();
             clearTimeout(previewTimer);
-            foldToQueue(plural(r.queued, 'item', 'items') + ' added to the queue' + (r.skipped ? ', ' + r.skipped + ' skipped' : '') + '.');
+            notify(plural(r.queued, 'item', 'items') + ' added to the queue' + (r.skipped ? ', ' + r.skipped + ' skipped' : '') + '.');
         }, function (err) {
             preview = { pending: false, result: null, error: err };
             renderFooter();
