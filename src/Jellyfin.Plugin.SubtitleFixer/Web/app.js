@@ -202,15 +202,20 @@
     // Every folder opened gets a history entry, so the browser's Back (a mouse back button, Alt+Left) goes up one
     // folder instead of moving the Jellyfin page behind the pop-up. In the pop-up the page is an iframe: its entries
     // join the window's history, and the browser drops them when the pop-up closes and removes the iframe.
+    // opts.leaveSearch: the search box was cleared, so the search's history entry becomes this folder's (no extra Back).
     function browse(parentId, opts) {
         opts = opts || {};
         view.mode = 'browse';
         view.query = '';
         if (!opts.keepSearch) { $('q').value = ''; }
+        setBusy(null);
         var here = history.state && history.state.subtitleFixer ? history.state : null;
-        if (!opts.fromHistory && !(here && !here.guard && here.parentId === (parentId || null))) {
-            try { history.pushState({ subtitleFixer: true, parentId: parentId || null }, ''); } catch (e) { /* no history: Back leaves the page */ }
-        }
+        var entry = { subtitleFixer: true, parentId: parentId || null };
+        try {
+            if (opts.fromHistory) { /* the browser already moved */ }
+            else if (here && here.search != null && opts.leaveSearch) { history.replaceState(entry, ''); }
+            else if (!(here && !here.guard && here.search == null && here.parentId === (parentId || null))) { history.pushState(entry, ''); }
+        } catch (e) { /* no history: Back leaves the page */ }
         return loadPage(parentId, false, opts.focusId);
     }
 
@@ -218,6 +223,14 @@
         var s = e.state;
         if (!s || !s.subtitleFixer) { return; }
         closeFind();
+        closeChipMenu();
+        if (s.search != null) {
+            // Back to a search: the results come from the cache, so there's no wait to see them again.
+            $('q').value = s.search;
+            view.parentId = s.parentId || null;
+            search(s.search, { fromHistory: true });
+            return;
+        }
         if (s.guard) {
             // Back from the top level of the pop-up closes it, rather than leaving the pop-up open over another page.
             if (EMBEDDED) { window.parent.postMessage({ type: 'subtitle-fixer-close' }, window.location.origin); }
@@ -226,31 +239,41 @@
         browse(s.parentId, { fromHistory: true });
     }
 
+    // Every new folder, letter or search gets a number; an answer for an older one is dropped, so a slow folder can't
+    // replace a search typed meanwhile (or the other way round).
+    var navSeq = 0;
     function loadPage(parentId, append, focusId) {
-        if (view.loading) { return Promise.resolve(); }
+        if (append && view.loading) { return Promise.resolve(); }
+        var seq = append ? navSeq : ++navSeq;
         view.loading = true;
-        showHint('');
+        if (!append) { showHint(''); setBusy('Loading…', 300); }
         var start = append ? view.items.length : 0;
         var letter = parentId ? letters.get(parentId) : null;  // only ever set for library pages
         var path = 'Browse?startIndex=' + start + '&limit=' + PAGE + (parentId ? '&parentId=' + encodeURIComponent(parentId) : '') +
             (letter ? '&startsWith=' + encodeURIComponent(letter) : '');
         return api('GET', path).then(function (page) {
+            if (seq !== navSeq) { return null; }
             clearBanner();
             if (!append) {
+                view.mode = 'browse';
                 view.parentId = parentId;
                 view.parent = page.parent;
                 view.items = [];
+                setBusy(null);
             }
             if (focusId) { view.focusId = focusId; }
             view.items = view.items.concat(page.items);
             view.total = page.totalCount;
-            noteSeasons(page);
+            noteSeasons(view.parent, view.items, view.total);
             render();
             return true;
         }, function (err) {
+            if (seq !== navSeq) { return null; }
+            if (!append) { setBusy(null); }
             failed(err, function () { return append ? loadPage(parentId, true) : loadPage(parentId, false, focusId); });
             return false;
         }).then(function (ok) {
+            if (ok === null) { return; }  // a newer folder or search took over
             view.loading = false;
             // Opening a search result: keep paging until the episode is on screen.
             var target = view.focusId;
@@ -269,28 +292,129 @@
     }
 
     // Remember what we learn about seasons, for season checkboxes and the series lock.
-    function noteSeasons(page) {
-        page.items.forEach(function (item) {
+    function noteSeasons(parent, items, total) {
+        items.forEach(function (item) {
             if (item.type === 'Season') { seasonInfo.set(item.id, { seriesId: item.seriesId, eligibleCount: item.eligibleCount }); }
         });
-        if (page.parent && page.parent.type === 'Season' && page.totalCount <= view.items.length) {
-            seasonEligible.set(page.parent.id, view.items.filter(function (i) { return i.eligible; }).map(function (i) { return i.id; }));
+        if (parent && parent.type === 'Season' && total <= items.length) {
+            seasonEligible.set(parent.id, items.filter(function (i) { return i.eligible; }).map(function (i) { return i.id; }));
         }
     }
 
-    function search(q) {
+    // Reload what's on screen without moving: same folder, same number of items loaded, same scroll position and focus.
+    // Used when the queue finishes or an audio check ends, so a long list doesn't snap back to its first page.
+    function refreshView() {
+        if (view.mode === 'search') { return view.query ? search(view.query, { fresh: true, quiet: true }) : Promise.resolve(); }
+        if (view.loading) { return Promise.resolve(); }
+        var seq = navSeq;
+        var parentId = view.parentId;
+        var want = Math.max(PAGE, view.items.length);
+        var letter = parentId ? letters.get(parentId) : null;
+        var collected = [];
+        view.loading = true;
+        var next = function (start) {
+            var path = 'Browse?startIndex=' + start + '&limit=' + Math.min(SEASON_FETCH, want - start) +
+                (parentId ? '&parentId=' + encodeURIComponent(parentId) : '') + (letter ? '&startsWith=' + encodeURIComponent(letter) : '');
+            return api('GET', path).then(function (page) {
+                if (seq !== navSeq) { return null; }
+                collected = collected.concat(page.items);
+                if (collected.length < want && collected.length < page.totalCount && page.items.length) { return next(collected.length); }
+                return page;
+            });
+        };
+        return next(0).then(function (page) {
+            if (!page || seq !== navSeq) { return; }
+            var focusedId = document.activeElement && document.activeElement.closest && document.activeElement.closest('#list .row') ? document.activeElement.closest('.row').dataset.id : null;
+            view.parent = page.parent;
+            view.items = collected;
+            view.total = page.totalCount;
+            noteSeasons(view.parent, view.items, view.total);
+            render();
+            var back = focusedId && $('list').querySelector('[data-id="' + CSS.escape(focusedId) + '"]');
+            if (back) { focusRow(back); }
+        }, function () { /* quiet: the next change refreshes it again */ }).then(function () {
+            if (seq === navSeq) { view.loading = false; }
+        });
+    }
+
+    // Recent searches, so Back to a search (or typing the same term again) shows the results at once (D54).
+    var searchCache = new Map();  // lower-case term -> { page, at }
+    var SEARCH_CACHE_MS = 5 * 60 * 1000;
+
+    // opts.fresh: skip the cache. opts.quiet: no "Searching…" line (a refresh of results already on screen).
+    function search(q, opts) {
+        opts = opts || {};
+        var seq = ++navSeq;
+        var key = q.toLowerCase();
         view.mode = 'search';
         view.query = q;
-        view.loading = true;
+        view.loading = false;
+        var cached = !opts.fresh && searchCache.get(key);
+        if (cached && Date.now() - cached.at < SEARCH_CACHE_MS) {
+            showResults(q, cached.page, opts);
+            return Promise.resolve();
+        }
+        if (!opts.quiet) { setBusy('Searching for “' + q + '”…', 0, true); }
         return api('GET', 'Search?q=' + encodeURIComponent(q) + '&limit=30').then(function (page) {
+            searchCache.delete(key);
+            searchCache.set(key, { page: page, at: Date.now() });
+            while (searchCache.size > 20) { searchCache.delete(searchCache.keys().next().value); }
+            if (seq !== navSeq) { return; }
             clearBanner();
-            if (view.mode !== 'search' || view.query !== q) { return; }
-            view.items = page.items;
-            view.total = page.items.length;  // search shows one page; refine the term for more
-            view.searchTotal = page.totalCount;
-            render();
-        }, function (err) { failed(err, function () { return search(q); }); })
-            .then(function () { view.loading = false; });
+            setBusy(null);
+            showResults(q, page, opts);
+        }, function (err) {
+            if (seq !== navSeq) { return; }
+            setBusy(null);
+            failed(err, function () { return search(q, opts); });
+        });
+    }
+
+    function showResults(q, page, opts) {
+        var focusedId = opts.quiet && document.activeElement && document.activeElement.closest && document.activeElement.closest('#list .row') ? document.activeElement.closest('.row').dataset.id : null;
+        view.items = page.items;
+        view.total = page.items.length;  // search shows one page; refine the term for more
+        view.searchTotal = page.totalCount;
+        render();
+        var back = focusedId && $('list').querySelector('[data-id="' + CSS.escape(focusedId) + '"]');
+        if (back) { focusRow(back); }
+        // One history entry per search (replaced while typing), so Back from a result returns to these results.
+        if (opts.fromHistory) { return; }
+        var here = history.state && history.state.subtitleFixer ? history.state : null;
+        var entry = { subtitleFixer: true, parentId: view.parentId || null, search: q };
+        try {
+            if (here && here.search != null) { history.replaceState(entry, ''); } else { history.pushState(entry, ''); }
+        } catch (e) { /* no history */ }
+    }
+
+    // The explorer's "working on it" line: a spinner, what it's doing and, after a few seconds, how long it has taken,
+    // so a slow search on a big library never looks like nothing is happening. delay: show only if it takes that long.
+    var busy = { timer: null, tick: null };
+    function setBusy(text, delay, inSearch) {
+        clearTimeout(busy.timer);
+        clearInterval(busy.tick);
+        var box = $('list-status');
+        if (!text) {
+            box.hidden = true;
+            box.textContent = '';
+            $('list').classList.remove('stale');
+            $('searchbar').classList.remove('busy');
+            return;
+        }
+        if (inSearch) { $('searchbar').classList.add('busy'); }
+        var show = function () {
+            var since = Date.now();
+            box.hidden = false;
+            box.dataset.state = 'busy';
+            box.textContent = text;
+            $('list').classList.add('stale');
+            busy.tick = setInterval(function () {
+                var secs = Math.round((Date.now() - since) / 1000);
+                if (secs < 3) { return; }
+                box.textContent = text + ' ' + secs + ' s' + (secs >= 8 ? ' (big libraries take a while; results show here when ready)' : '');
+            }, 1000);
+        };
+        if (delay) { busy.timer = setTimeout(show, delay); } else { show(); }
     }
 
     // ---------- view: cards, letters, hiding what can't be fixed (D47) ----------
@@ -424,7 +548,7 @@
         var empty = $('list-empty');
         if (!visible.length) {
             empty.textContent = hidden ? 'Nothing to show with these filters.' :
-                view.mode === 'search' ? 'No series or episodes match “' + view.query + '”.' :
+                view.mode === 'search' ? 'Nothing matches “' + view.query + '”. Check the spelling, or try part of the name.' :
                 view.parentId ? (letters.get(view.parentId) ? 'Nothing starts with ' + letters.get(view.parentId) + '.' : 'Nothing here.') :
                 'No TV libraries you can access.';
         }
@@ -568,7 +692,7 @@
         // EN / DA subtitle chips (D52): grey when missing (click: find one), coloured when there (click: a menu).
         if (isVideo(item) && item.subtitles) { li.appendChild(subChips(item, label)); }
 
-        if (canCheck(item)) { li.appendChild(checkButton(item, false)); }
+        if (canCheck(item)) { li.appendChild(checkButton(item)); }
 
         if (isVideo(item) && !li.classList.contains('openable')) {
             li.addEventListener('click', function (e) {
@@ -636,7 +760,7 @@
         var badges = el('div', 'badges');
         badgesFor(item).forEach(function (b) { badges.appendChild(b); });
         if (isVideo(item) && item.subtitles) { badges.appendChild(subChips(item, label)); }
-        if (canCheck(item)) { badges.appendChild(checkButton(item, true)); }
+        if (canCheck(item)) { badges.appendChild(checkButton(item)); }
         if (badges.children.length) { li.appendChild(badges); }
         return li;
     }
@@ -698,14 +822,14 @@
         return !(job && (job.status === 'queued' || job.status === 'running'));
     }
 
-    function checkButton(item, compact) {
+    function checkButton(item) {
         var b = el('button', 'check-btn');
         b.type = 'button';
         b.tabIndex = -1;
         var again = !!item.audioCheck;
         b.title = 'Ask SubSync which language is spoken (about a minute; nothing is changed)';
         b.setAttribute('aria-label', (again ? 'Check the audio again for ' : 'Check the audio of ') + videoLabel(item));
-        b.appendChild(el('span', 'check-text', compact ? (again ? 'Again' : 'Check') : (again ? 'Check again' : 'Check audio')));
+        b.appendChild(el('span', 'check-text', again ? 'Check again' : 'Check audio'));
         b.addEventListener('click', function (e) { e.stopPropagation(); checkAudio(item, b); });
         // Rows are redrawn while a check runs (queue polling): keep showing it as running.
         if (checking === item.id) {
@@ -730,7 +854,8 @@
         // A check is a queue item (D49): it waits its turn like a sync, and the result shows in the queue.
         api('POST', 'AudioCheck', { itemId: item.id }).then(function (r) {
             checking = null;
-            foldToQueue(r.queued ? 'Audio check of ' + videoLabel(item) + ' added to the queue.' : r.message, item.id);
+            // Stay where you are (D54): a check is one item, and finding it again could mean a slow search.
+            notify(r.queued ? 'Audio check of ' + videoLabel(item) + ' is queued. It takes about a minute; the row shows the result.' : r.message, item.id);
         }, function (err) {
             checking = null;
             rerenderRows();
@@ -869,8 +994,7 @@
     // Sync again (D51): one episode or movie, one language, also when it is already synced.
     function syncAgain(item, lang) {
         api('POST', 'Jobs', { itemIds: [item.id], languages: [lang], again: true }).then(function () {
-            showHint(videoLabel(item) + ': the ' + LANG_NAMES[lang] + ' subtitle is in the queue to be synced again.');
-            pollNow();
+            notify(videoLabel(item) + ': the ' + LANG_NAMES[lang] + ' subtitle is in the queue to be synced again.', item.id);
         }, function (err) { failed(err); });
     }
 
@@ -938,10 +1062,22 @@
         }
     }
 
+    // While busy the line counts the seconds, so a slow search (up to 3 minutes, D53) visibly is still going.
+    var findTick = null;
     function setFindStatus(state, text) {
         var s = $('find-status');
+        clearInterval(findTick);
         s.dataset.state = state;
         s.textContent = text;
+        if (state !== 'busy') { return; }
+        var since = Date.now();
+        findTick = setInterval(function () {
+            if (!$('find').open) { clearInterval(findTick); return; }
+            var secs = Math.round((Date.now() - since) / 1000);
+            if (secs >= 3) {
+                s.textContent = text + ' ' + secs + ' s' + (secs >= 20 ? '. Some subtitle sites are slow; it gives up after 3 minutes.' : '');
+            }
+        }, 1000);
     }
 
     // Get: the server has Bazarr download the result, then it joins the shared queue to be re-timed (BAZARR-PLAN.md
@@ -959,7 +1095,7 @@
         api('POST', 'Bazarr/Download', { itemId: item.id, resultId: hit.id, replace: !!findState.replace }).then(function (r) {
             if (r.queued) {
                 closeFind();
-                foldToQueue('Subtitle downloaded. It’s in the queue to be re-timed to the audio.', item.id);
+                notify('Subtitle downloaded for ' + videoLabel(item) + '. It’s in the queue to be re-timed to the audio.', item.id);
                 return;
             }
             if (seq !== findSeq || !dlg.open) { return; }
@@ -1031,6 +1167,7 @@
 
     function closeFind() {
         findSeq++;
+        clearInterval(findTick);
         if ($('find').open) { $('find').close(); }
     }
 
@@ -1170,15 +1307,38 @@
     // Anything that adds to the queue (Start, Get, Check audio) ends here (owner, 2026-11-12): back to the top of the
     // explorer, Libraries folded, the Queue open and in view, with the item highlighted when one is given.
     function foldToQueue(message, itemId) {
-        if (message) { $('footer-text').textContent = message; }
-        if (itemId) { spotlight = itemId; }
+        notify(message, itemId, true);
         browse(null);
         setPanel('libraries', false);
         setPanel('queue', true);
-        return pollNow().then(function () {
-            var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            if (!$('queue-panel').hidden) { $('queue-panel').scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' }); }
-        });
+        return pollNow().then(function () { showQueue(itemId); });
+    }
+
+    // A one-item action (Check audio, Sync again, Get) leaves the explorer where it is (D54, owner 2026-12-17: going
+    // back to the top meant searching again). A note above the footer says what was added, with Show queue.
+    var toastTimer = null;
+    function notify(message, itemId, inQueue) {
+        if (itemId) { spotlight = itemId; }
+        var t = $('toast');
+        $('toast-text').textContent = message || '';
+        $('toast-queue').hidden = !!inQueue;
+        $('toast-queue').onclick = function () { hideToast(); showQueue(itemId); };
+        t.hidden = !message;
+        document.body.classList.toggle('has-toast', !!message);
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { if (!t.matches(':hover') && !t.contains(document.activeElement)) { hideToast(); } }, 12000);
+        if (!inQueue) { pollNow(); }
+    }
+    function hideToast() { clearTimeout(toastTimer); $('toast').hidden = true; document.body.classList.remove('has-toast'); }
+
+    function showQueue(itemId) {
+        setPanel('queue', true);
+        if ($('queue-panel').hidden) { return; }
+        var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var spot = itemId && $('queue-list').querySelector('[data-item="' + CSS.escape(itemId) + '"]');
+        if (!spot && itemId && !showAllQueue && lastStatus && lastStatus.items.length > 8) { showAllQueue = true; renderQueue(lastStatus); spot = $('queue-list').querySelector('[data-item="' + CSS.escape(itemId) + '"]'); }
+        (spot || $('queue-panel')).scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: spot ? 'center' : 'start' });
+        if (spot) { spot.classList.remove('flash'); void spot.offsetWidth; spot.classList.add('flash'); }
     }
 
     function startJobs() {
@@ -1228,7 +1388,8 @@
             var wasBusy = lastStatus && lastStatus.state !== 'idle';
             renderQueue(s);
             // The queue just finished: refresh the list so statuses come from the server again.
-            if (wasBusy && s.state === 'idle' && view.mode === 'browse') { loadPage(view.parentId, false); }
+            // In place, so a long list keeps its place (D54).
+            if (wasBusy && s.state === 'idle') { forgetStale(); refreshView(); }
         }, function (err) {
             if (err.status === 401) { showGate('signin'); }
         }).then(function () {
@@ -1336,12 +1497,11 @@
             list.appendChild(li);
         });
         // After Get: bring the queue into view and highlight the downloaded item, so its re-timing can be followed.
+        // The item just added flashes once (it doesn't scroll: the viewer may be busy in the explorer, D54).
         if (spotlight) {
             var spot = list.querySelector('[data-item="' + CSS.escape(spotlight) + '"]');
             if (spot) {
                 spotlight = null;
-                var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-                $('queue-panel').scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'center' });
                 spot.classList.add('flash');
             }
         }
@@ -1352,7 +1512,9 @@
         var minePending = s.items.some(function (i) { return i.mine && (i.status === 'queued' || i.status === 'running'); });
         var cancel = $('cancel');
         cancel.disabled = !(minePending || (me && me.isAdmin && t.queued + t.running > 0));
-        cancel.textContent = me && me.isAdmin && !minePending ? 'Cancel all' : 'Cancel mine';
+        // An admin's cancel always cancels everyone's items (API.md), so it never says "mine" when others are waiting.
+        var othersPending = s.items.some(function (i) { return !i.mine && (i.status === 'queued' || i.status === 'running'); });
+        cancel.textContent = me && me.isAdmin && othersPending ? 'Cancel all' : 'Cancel mine';
         $('clear-finished').disabled = finished === 0;
 
         // A new failed or check outcome is in the failed-syncs log now: refresh it.
@@ -1366,7 +1528,7 @@
             var p = previous.get(k);
             if (v.source === 'audio_check' && p && (p.status === 'queued' || p.status === 'running') && v.status !== 'queued' && v.status !== 'running') { checkEnded = true; }
         });
-        if (checkEnded && view.mode === 'browse' && view.parentId) { loadPage(view.parentId, false); }
+        if (checkEnded && (view.mode === 'search' || view.parentId)) { forgetStale(); refreshView(); }
 
         // Re-render explorer rows whose queue status changed.
         var changed = false;
@@ -1376,6 +1538,14 @@
         queueByLang.forEach(function (v, k) { var p = previousLang.get(k); if (!p || p.status !== v.status) { changed = true; } });
         previousLang.forEach(function (_, k) { if (!queueByLang.has(k)) { changed = true; } });
         if (changed) { rerenderRows(); }
+    }
+
+    // Statuses changed on the server: cached searches and season lists may be out of date now.
+    function forgetStale() {
+        searchCache.clear();
+        var inUse = new Set();
+        selected.forEach(function (v) { inUse.add(v.seasonId); });  // keep what the current selection was built from
+        seasonEligible.forEach(function (_, id) { if (!inUse.has(id)) { seasonEligible.delete(id); } });
     }
 
     function rerenderRows() {
@@ -1610,12 +1780,24 @@
         $('q').addEventListener('input', function () {
             clearTimeout(searchTimer);
             var q = $('q').value.trim();
+            // Feedback at once, not after the debounce: the spinner shows the search is on its way.
+            if (q.length >= 2) { showHint(''); setBusy('Searching for “' + q + '”…', 0, true); }
+            else if (q.length === 1) { setBusy(null); showHint('Type at least 2 letters to search.'); }
+            else { setBusy(null); }
             searchTimer = setTimeout(function () {
-                if (q.length >= 2) { search(q); } else if (view.mode === 'search') { browse(view.parentId, { keepSearch: true }); }
+                if (q.length >= 2) { search(q); } else if (view.mode === 'search') { browse(view.parentId, { keepSearch: true, leaveSearch: true }); }
+                else if (!q) { showHint(''); }
             }, 250);
         });
         $('q').addEventListener('keydown', function (e) {
-            if (e.key === 'Escape') { $('q').value = ''; if (view.mode === 'search') { browse(view.parentId); } }
+            if (e.key === 'Escape') {
+                // Esc with text only clears it; the pop-up's own Esc (it closes the page) skips handled keys.
+                if ($('q').value || view.mode === 'search') { e.preventDefault(); }
+                clearTimeout(searchTimer);
+                $('q').value = '';
+                setBusy(null);
+                if (view.mode === 'search') { browse(view.parentId, { leaveSearch: true }); } else { showHint(''); }
+            }
             if (e.key === 'ArrowDown') { var first = rows()[0]; if (first) { focusRow(first); e.preventDefault(); } }
         });
         $('list').addEventListener('keydown', onListKey);
@@ -1636,7 +1818,17 @@
         }
         $('clear-selection').addEventListener('click', clearSelection);
         $('start').addEventListener('click', startJobs);
-        $('cancel').addEventListener('click', function () { api('POST', 'Jobs/Cancel').then(renderQueue, function (err) { failed(err); }); });
+        $('cancel').addEventListener('click', function () {
+            // The queue is shared: say how much goes before it goes (one click used to cancel everyone's items).
+            var items = lastStatus ? lastStatus.items : [];
+            var all = $('cancel').textContent === 'Cancel all';
+            var n = items.filter(function (i) { return (all || i.mine) && (i.status === 'queued' || i.status === 'running'); }).length;
+            var others = items.filter(function (i) { return !i.mine && (i.status === 'queued' || i.status === 'running'); }).length;
+            var text = all ? 'Cancel all ' + plural(n, 'item', 'items') + ' in the queue' + (others ? ', including ' + others + ' started by other people' : '') + '?'
+                : 'Cancel your ' + plural(n, 'item', 'items') + ' in the queue? The one running now stops and its subtitle stays as it was.';
+            if (n > 1 || others) { if (!window.confirm(text)) { return; } }
+            api('POST', 'Jobs/Cancel').then(renderQueue, function (err) { failed(err); });
+        });
         $('clear-finished').addEventListener('click', function () { api('POST', 'Jobs/Clear').then(renderQueue, function (err) { failed(err); }); });
         $('queue-more').addEventListener('click', function () { showAllQueue = !showAllQueue; if (lastStatus) { renderQueue(lastStatus); } });
         $('failed-more').addEventListener('click', function () { loadFailed(true); });
@@ -1644,6 +1836,7 @@
             if (!window.confirm('Clear the whole failed-syncs log for everyone?')) { return; }
             api('POST', 'FailedSyncs/Clear').then(function () { failedHint(''); loadFailed(false); }, function (err) { failedHint(err.message, true); });
         });
+        $('toast-close').addEventListener('click', hideToast);
         $('banner-retry').addEventListener('click', function () { var a = retryAction; clearBanner(); if (a) { a(); } });
         $('find-close').addEventListener('click', closeFind);
         var langTimer = null;

@@ -65,7 +65,7 @@
                     <span id="libraries-collapsed-note" class="muted small" hidden>Hidden. Open to pick seasons, episodes or movies.</span>
                 </h2>
                 <div id="libraries-body">
-                    <div class="searchbar">
+                    <div id="searchbar" class="searchbar">
                         <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
                         <label class="sr-only" for="q">Search series, episodes and movies</label>
                         <input id="q" type="search" placeholder="Search series, episodes and movies" autocomplete="off" spellcheck="false">
@@ -90,6 +90,7 @@
                     <section class="explorer" aria-labelledby="list-title">
                         <h2 id="list-title" class="sr-only">Items</h2>
                         <div id="list-head" class="list-head" hidden></div>
+                        <p id="list-status" class="list-status" role="status" aria-live="polite" hidden></p>
                         <p id="list-hint" class="hint" hidden></p>
                         <ul id="list" class="rows" aria-labelledby="list-title"></ul>
                         <p id="list-empty" class="muted empty" hidden></p>
@@ -157,6 +158,11 @@
     </main>
 
     <footer id="footer" class="footer" hidden>
+        <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+            <span id="toast-text"></span>
+            <button id="toast-queue" type="button" class="linkish">Show queue</button>
+            <button id="toast-close" type="button" class="iconbtn" aria-label="Dismiss"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+        </div>
         <div class="footer-inner">
             <p id="footer-text" role="status">Select seasons or episodes of one series, or movies.</p>
             <div class="actions">

@@ -59,3 +59,8 @@
 - Goals: G1, G2
 - Done when: Every owner check in docs/ROADMAP.md (and docs/M0-LIVE-CHECKS.md) has been run on the real server and recorded.
 - Status: active
+
+## M12: Usability pass
+- Goals: G1
+- Done when: Every item in docs/ROADMAP.md for this milestone is ticked.
+- Status: active
